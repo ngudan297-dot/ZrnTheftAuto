@@ -1,0 +1,44 @@
+name: Build ZrnTheftAuto
+
+on:
+  workflow_dispatch: # Allows manual trigger from the Actions tab
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/epicgames/unreal-engine:dev-slim-4.27
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GHCR_TOKEN }}
+      options: --user 1000:1000
+
+    steps:
+      - name: Free up runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          df -h
+
+      - name: Checkout ZrnTheftAuto
+        uses: actions/checkout@v4
+
+      - name: Fix workspace permissions for UE container
+        run: sudo chown -R 1000:1000 "${{ github.workspace }}"
+
+      - name: Build, Cook, and Package Game
+        run: |
+          UPROJECT=$(find "${{ github.workspace }}" -maxdepth 2 -name "*.uproject" | head -n 1)
+          echo "Found project: $UPROJECT"
+          /home/ue4/UnrealEngine/Engine/Build/BatchFiles/RunUAT.sh BuildCookRun \
+            -project="$UPROJECT" \
+            -noP4 \
+            -platform=Linux \
+            -clientconfig=Development \
+            -cook -allmaps -build -stage -pak -archive \
+            -archivedirectory="${{ github.workspace }}/PackagedBuild"
+
+      - name: Upload Packaged Game
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZrnTheftAuto-Linux-Build
+          path: ${{ github.workspace }}/PackagedBuild/
